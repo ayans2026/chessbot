@@ -1,7 +1,10 @@
+import shutil
 import chess
 import chess.engine
 
-engine = chess.engine.SimpleEngine.popen_uci("/usr/games/stockfish")
+STOCKFISH = shutil.which("stockfish") or "/usr/games/stockfish"
+
+engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH)
 board = chess.Board()
 board.push_san("e4")
 board.push_san("e5")
