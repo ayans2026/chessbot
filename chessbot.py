@@ -1,6 +1,7 @@
+import chess 
 import platform
-import sys
 import pygame
+import sys
 
 # Master portrait layout size for the Raspberry Pi 5 5-inch display
 DESIGN_W = 720
@@ -46,6 +47,14 @@ def to_design_pos(pos: tuple[int, int], win_size: tuple[int, int]) -> tuple[int,
     if win_w <= 0 or win_h <= 0:
         return 0, 0
     return int(pos[0] * (DESIGN_W / win_w)), int(pos[1] * (DESIGN_H / win_h))
+
+def normalize_san(raw_move: str) -> str:
+    """Clean keypad notation so python-chess can parse classic SAN moves."""
+    cleaned = raw_move.strip().replace("e.p.", "")
+    # Normalize double-plus to single '+' if needed while keeping standard SAN intact
+    if cleaned.endswith("++"):
+        cleaned = cleaned[:-2] + "+"
+    return cleaned
 
 def build_piece_buttons():
     """Create the R, N, B, Q, K piece row at the top of the 720x720 section."""
@@ -145,6 +154,8 @@ def main():
 
     move_tokens: list[str] = []
     status_message = "Stockfish response area"
+
+    board = chess.Board()
     
     pressed_button: Button | None = None
 
@@ -178,10 +189,20 @@ def main():
                             move_tokens.pop()
                     elif pressed_button is btn_enter:
                         if move_tokens:
-                            entered = "".join(move_tokens)
-                            status_message = f"Entered: {entered}"
-                            move_tokens.clear()     
+                            raw_move = "".join(move_tokens)
+                            san_move = normalize_san(raw_move)
+                            try:
+                                move = board.parse_san(san_move)
+                                if move in board.legal_moves:
+                                    board.push(move)
+                                    status_message = f"You played: {raw_move}"
+                                    move_tokens.clear()
+                                else:
+                                    status_message = f"Illegal move: {raw_move}"
+                            except ValueError:
+                                status_message = f"Invalid move: {raw_move}"
                     elif pressed_button is btn_new_game:
+                        board = chess.Board()
                         move_tokens.clear()
                         status_message = "New Game"
                     elif pressed_button is btn_quit:
@@ -212,7 +233,7 @@ def main():
         pygame.draw.rect(canvas, (38, 44, 56), response_band, border_radius=10)
         pygame.draw.rect(canvas, (90, 150, 240), response_band, width=3, border_radius=10)
         canvas.blit(status_font.render(status_message, True, (220, 230, 245)), (response_band.x + 16, response_band.y + 16))
-        
+
         # Draw New Game, Quit, and Resign buttons
         for btn in bottom_buttons:
             btn.draw(canvas, btn_font, active=(btn is pressed_button))
