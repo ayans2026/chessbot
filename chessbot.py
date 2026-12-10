@@ -62,6 +62,31 @@ def build_piece_buttons():
         buttons.append(Button(pygame.Rect(x, 16, btn_w, btn_h), label, (52, 74, 112)))
     return buttons
 
+def build_grid_buttons():
+    """Create the 3x8 grid: files (a-h), ranks (1-8), and special symbols."""
+    margin_x = 16
+    usable_w = DESIGN_W - 2 * margin_x  # 688 px
+
+    grid_rows = [
+        ["a", "b", "c", "d", "e", "f", "g", "h"],
+        ["1", "2", "3", "4", "5", "6", "7", "8"],
+        ["x", "+", "++", "#", "O-O", "O-O-O", "=", "e.p."],
+    ]
+    start_y = 94
+    cell_h = 62
+    gap_x = 6
+    gap_y = 8
+    cell_w = (usable_w - gap_x * 7) // 8
+
+    buttons = []
+    for r_idx, row in enumerate(grid_rows):
+        y = start_y + r_idx * (cell_h + gap_y)
+        for c_idx, label in enumerate(row):
+            x = margin_x + c_idx * (cell_w + gap_x)
+            color = (48, 55, 68) if r_idx < 2 else (68, 56, 86)
+            buttons.append(Button(pygame.Rect(x, y, cell_w, cell_h), label, color))
+    return buttons
+
 def build_bottom_buttons():
     """Create New Game, Quit, and Resign buttons inside the bottom 720x560 box."""
     btn_w = 400
@@ -93,9 +118,11 @@ def main():
     key_font = pygame.font.SysFont(None, 36)
     typed_font = pygame.font.SysFont(None, 38)
 
-    typed_box = pygame.Rect(16, 100, 688, 58)
+    typed_box = pygame.Rect(16, 310, 688, 58)
     piece_buttons = build_piece_buttons()
-    all_buttons = piece_buttons + bottom_buttons
+    grid_buttons = build_grid_buttons()
+    keypad_buttons = piece_buttons + grid_buttons
+    all_buttons = keypad_buttons + bottom_buttons
 
     typed_move = ""
 
@@ -124,7 +151,7 @@ def main():
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 pos = to_design_pos(event.pos, win_size) if is_scaled_mac else event.pos
                 if pressed_button and pressed_button.hit(pos):
-                    if pressed_button in piece_buttons:
+                    if pressed_button in keypad_buttons:
                         typed_move += pressed_button.label
                     elif pressed_button is btn_new_game:
                         typed_move = ""
@@ -142,7 +169,7 @@ def main():
         pygame.draw.rect(canvas, (18, 20, 24), bottom_box)
         pygame.draw.line(canvas, (90, 150, 240), (0, 720), (720, 720), 4)
 
-        for btn in piece_buttons:
+        for btn in keypad_buttons:
             btn.draw(canvas, key_font, active=(btn is pressed_button))
 
         pygame.draw.rect(canvas, (44, 50, 62), typed_box, border_radius=8)
@@ -151,9 +178,8 @@ def main():
         txt_color = (255, 255, 255) if typed_move else (140, 150, 170)
         canvas.blit(typed_font.render(display_txt, True, txt_color), (typed_box.x + 16, typed_box.y + 14))
 
-        # Move this line down to y = 174 so it doesn't sit on top of typed_box
         note = status_font.render(status_message, True, (210, 220, 235))
-        canvas.blit(note, (24, 174))
+        canvas.blit(note, (24, 384))
 
         # Draw New Game, Quit, and Resign buttons
         for btn in bottom_buttons:
