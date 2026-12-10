@@ -47,6 +47,20 @@ def to_design_pos(pos: tuple[int, int], win_size: tuple[int, int]) -> tuple[int,
         return 0, 0
     return int(pos[0] * (DESIGN_W / win_w)), int(pos[1] * (DESIGN_H / win_h))
 
+def build_piece_buttons():
+    """Create the R, N, B, Q, K piece row at the top of the 720x720 section."""
+    margin_x = 16
+    usable_w = DESIGN_W - 2 * margin_x  # 688 px
+    pieces = ["R", "N", "B", "Q", "K"]
+    gap = 10
+    btn_h = 68
+    btn_w = (usable_w - gap * (len(pieces) - 1)) // len(pieces)
+
+    buttons = []
+    for i, label in enumerate(pieces):
+        x = margin_x + i * (btn_w + gap)
+        buttons.append(Button(pygame.Rect(x, 16, btn_w, btn_h), label, (52, 74, 112)))
+    return buttons
 
 def build_bottom_buttons():
     """Create New Game, Quit, and Resign buttons inside the bottom 720x560 box."""
@@ -76,6 +90,15 @@ def main():
     btn_new_game, btn_quit, btn_resign = build_bottom_buttons()
     bottom_buttons = [btn_new_game, btn_quit, btn_resign]
 
+    key_font = pygame.font.SysFont(None, 36)
+    typed_font = pygame.font.SysFont(None, 38)
+
+    typed_box = pygame.Rect(16, 100, 688, 58)
+    piece_buttons = build_piece_buttons()
+    all_buttons = piece_buttons + bottom_buttons
+
+    typed_move = ""
+
     status_message = "Ready"
     pressed_button: Button | None = None
 
@@ -93,7 +116,7 @@ def main():
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 pos = to_design_pos(event.pos, win_size) if is_scaled_mac else event.pos
-                for btn in bottom_buttons:
+                for btn in all_buttons:
                     if btn.hit(pos):
                         pressed_button = btn
                         break
@@ -101,12 +124,16 @@ def main():
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 pos = to_design_pos(event.pos, win_size) if is_scaled_mac else event.pos
                 if pressed_button and pressed_button.hit(pos):
-                    if pressed_button is btn_new_game:
+                    if pressed_button in piece_buttons:
+                        typed_move += pressed_button.label
+                    elif pressed_button is btn_new_game:
+                        typed_move = ""
                         status_message = "New Game"
                     elif pressed_button is btn_quit:
                         pygame.quit()
                         sys.exit()
                     elif pressed_button is btn_resign:
+                        typed_move = ""
                         status_message = "Resigned"
                 pressed_button = None
 
@@ -115,9 +142,18 @@ def main():
         pygame.draw.rect(canvas, (18, 20, 24), bottom_box)
         pygame.draw.line(canvas, (90, 150, 240), (0, 720), (720, 720), 4)
 
-        # Placeholder note in top box until keypad is added in the next commit
+        for btn in piece_buttons:
+            btn.draw(canvas, key_font, active=(btn is pressed_button))
+
+        pygame.draw.rect(canvas, (44, 50, 62), typed_box, border_radius=8)
+        pygame.draw.rect(canvas, (140, 155, 180), typed_box, width=2, border_radius=8)
+        display_txt = typed_move if typed_move else "(tap R, N, B, Q, K)"
+        txt_color = (255, 255, 255) if typed_move else (140, 150, 170)
+        canvas.blit(typed_font.render(display_txt, True, txt_color), (typed_box.x + 16, typed_box.y + 14))
+
+        # Move this line down to y = 174 so it doesn't sit on top of typed_box
         note = status_font.render(status_message, True, (210, 220, 235))
-        canvas.blit(note, (24, 24))
+        canvas.blit(note, (24, 174))
 
         # Draw New Game, Quit, and Resign buttons
         for btn in bottom_buttons:
