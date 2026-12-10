@@ -38,6 +38,7 @@ def main():
     top_box = pygame.Rect(0, 0, 720, 720,)
     bottom_box = pygame.Rect(0, 0, 720, 560)
     new_game_button = pygame.Rect(160, 920, 400, 110)
+    quit_button = pygame.Rect(160, 1050, 400, 100)
 
     message = ""
 
@@ -57,7 +58,10 @@ def main():
                 # Convert Mac window click to 720x1280 coordinates
                 click_pos = to_design_pos(event.pos, win_size) if is_scaled_mac else event.pos
                 if new_game_button.collidepoint(click_pos):
-                    message = "New Game Started" 
+                    message = "New Game Started"
+                elif quit_button.collidepoint(click_pos):
+                    pygame.quit()
+                    sys.exit()
 
         # 1. Draw everything onto the 720x1280 canvas
         pygame.draw.rect(canvas, (35, 40, 50), top_box)
@@ -69,6 +73,9 @@ def main():
         btn_text_pos = btn_text.get_rect(center=new_game_button.center)
         canvas.blit(btn_text, btn_text_pos)
 
+        pygame.draw.rect(canvas, (195, 65, 65), quit_button, border_radius=14)
+        quit_text = font.render("Quit", True, (255, 255, 255))
+        canvas.blit(quit_text, quit_text.get_rect(center=quit_button.center))
 
         if message:
             msg_surface = font.render(message, True, (255, 255, 255))
