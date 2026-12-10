@@ -1,12 +1,24 @@
-import chess 
+import chess
+import chess.engine 
 import platform
 import pygame
+import shutil
 import sys
+from typing import Optional
 
 # Master portrait layout size for the Raspberry Pi 5 5-inch display
 DESIGN_W = 720
 DESIGN_H = 1280
 
+STOCKFISH = shutil.which("stockfish") or "/usr/games/stockfish"
+
+def close_engine(engine: Optional[chess.engine.SimpleEngine]) -> None:
+    """Safely close the Stockfish engine if it is running."""
+    if engine is not None:
+        try:
+            engine.quit()
+        except Exception:
+            pass
 
 class Button:
     def __init__(self, rect: pygame.Rect, label: str, color: tuple[int, int, int]):
@@ -156,6 +168,11 @@ def main():
     status_message = "Stockfish response area"
 
     board = chess.Board()
+    engine: chess.engine.SimpleEngine | None = None
+    try:
+        engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH)
+    except Exception as exc:
+        status_message = f"Stockfish error: {exc}"
     
     pressed_button: Button | None = None
 
@@ -164,10 +181,12 @@ def main():
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
+                close_engine(engine)
                 pygame.quit()
                 sys.exit()
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                close_engine(engine)
                 pygame.quit()
                 sys.exit()
 
@@ -194,9 +213,27 @@ def main():
                             try:
                                 move = board.parse_san(san_move)
                                 if move in board.legal_moves:
+                                    player_san = board.san(move)
                                     board.push(move)
-                                    status_message = f"You played: {raw_move}"
                                     move_tokens.clear()
+
+                                    if board.is_game_over():
+                                        status_message = f"You: {player_san} — Game over ({board.result()})"
+                                    elif engine is not None:
+                                        result = engine.play(board, chess.engine.Limit(time=0.4))
+                                        if result.move is not None:
+                                            bot_san = board.san(result.move)
+                                            board.push(result.move)
+                                            if board.is_game_over():
+                                                status_message = (
+                                                    f"You: {player_san} | Stockfish: {bot_san} ({board.result()})"
+                                                )
+                                            else:
+                                                status_message = f"You: {player_san} | Stockfish: {bot_san}"
+                                        else:
+                                            status_message = f"You: {player_san} (no bot move)"
+                                    else:
+                                        status_message = f"You: {player_san} (Stockfish offline)"
                                 else:
                                     status_message = f"Illegal move: {raw_move}"
                             except ValueError:
@@ -206,6 +243,7 @@ def main():
                         move_tokens.clear()
                         status_message = "New Game"
                     elif pressed_button is btn_quit:
+                        close_engine(engine)
                         pygame.quit()
                         sys.exit()
                     elif pressed_button is btn_resign:
