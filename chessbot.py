@@ -11,6 +11,32 @@ DESIGN_W = 720
 DESIGN_H = 1280
 
 STOCKFISH = shutil.which("stockfish") or "/usr/games/stockfish"
+ELO_OPTIONS = [1350, 1600, 1900, 2200, 2600, None]  # None = Full strength (MAX)
+
+def apply_elo_setting(engine: Optional[chess.engine.SimpleEngine], elo: Optional[int]) -> str:
+    """Apply UCI_LimitStrength / UCI_Elo safely; returns a short status label."""
+    if engine is None:
+        return "MAX (offline)"
+    if elo is None:
+        try:
+            engine.configure({"UCI_LimitStrength": False})
+        except Exception:
+            pass
+        return "MAX"
+
+    target = elo
+    elo_opt = engine.options.get("UCI_Elo")
+    if elo_opt is not None:
+        if elo_opt.min is not None:
+            target = max(target, elo_opt.min)
+        if elo_opt.max is not None:
+            target = min(target, elo_opt.max)
+
+    try:
+        engine.configure({"UCI_LimitStrength": True, "UCI_Elo": target})
+        return str(target)
+    except Exception:
+        return "MAX"
 
 def close_engine(engine: Optional[chess.engine.SimpleEngine]) -> None:
     """Safely close the Stockfish engine if it is running."""
@@ -121,18 +147,32 @@ def build_action_buttons():
     btn_enter = Button(pygame.Rect(margin_x + btn_w + gap, y, btn_w, h), "ENTER", (50, 165, 105))
     return btn_backspace, btn_enter
 
+def build_elo_selector():
+    """Create - / Elo readout / + controls above New Game in the bottom box."""
+    margin_x = 80
+    usable_w = DESIGN_W - 2 * margin_x  # 560 px
+    y = 748
+    h = 74
+    step_w = 100
+    gap = 12
+    readout_w = usable_w - 2 * (step_w + gap)
+
+    btn_elo_down = Button(pygame.Rect(margin_x, y, step_w, h), "-", (60, 72, 94))
+    readout_rect = pygame.Rect(margin_x + step_w + gap, y, readout_w, h)
+    btn_elo_up = Button(pygame.Rect(margin_x + step_w + gap + readout_w + gap, y, step_w, h), "+", (60, 72, 94))
+    return btn_elo_down, btn_elo_up, readout_rect
+
 def build_bottom_buttons():
     """Create New Game, Quit, and Resign buttons inside the bottom 720x560 box."""
     btn_w = 400
-    btn_h = 110
+    btn_h = 102
     center_x = (DESIGN_W - btn_w) // 2  # 160
 
-    btn_new_game = Button(pygame.Rect(center_x, 765, btn_w, btn_h), "New Game", (52, 168, 95))
-    btn_quit = Button(pygame.Rect(center_x, 915, btn_w, btn_h), "Quit", (195, 65, 65))
-    btn_resign = Button(pygame.Rect(center_x, 1065, btn_w, btn_h), "Resign", (185, 120, 42))
+    btn_new_game = Button(pygame.Rect(center_x, 845, btn_w, btn_h), "New Game", (52, 168, 95))
+    btn_quit = Button(pygame.Rect(center_x, 972, btn_w, btn_h), "Quit", (195, 65, 65))
+    btn_resign = Button(pygame.Rect(center_x, 1099, btn_w, btn_h), "Resign", (185, 120, 42))
 
     return btn_new_game, btn_quit, btn_resign
-
 
 def main():
     pygame.init()
@@ -159,7 +199,12 @@ def main():
 
     keypad_buttons = piece_buttons + grid_buttons
     action_buttons = [btn_backspace, btn_enter]
-    all_buttons = keypad_buttons + bottom_buttons + action_buttons
+
+    elo_index = 1  # starts at 1600
+    btn_elo_down, btn_elo_up, elo_readout_rect = build_elo_selector()
+    elo_buttons = [btn_elo_down, btn_elo_up]
+
+    all_buttons = keypad_buttons + bottom_buttons + action_buttons + elo_buttons
 
     typed_box = pygame.Rect(16, 382, 688, 60)
     response_band = pygame.Rect(16, 454, 688, 250)
@@ -238,10 +283,19 @@ def main():
                                     status_message = f"Illegal move: {raw_move}"
                             except ValueError:
                                 status_message = f"Invalid move: {raw_move}"
+                    elif pressed_button is btn_elo_down:
+                        elo_index = max(0, elo_index - 1)
+                        label = "MAX" if ELO_OPTIONS[elo_index] is None else str(ELO_OPTIONS[elo_index])
+                        status_message = f"Next game Elo: {label} (tap New Game)"
+                    elif pressed_button is btn_elo_up:
+                        elo_index = min(len(ELO_OPTIONS) - 1, elo_index + 1)
+                        label = "MAX" if ELO_OPTIONS[elo_index] is None else str(ELO_OPTIONS[elo_index])
+                        status_message = f"Next game Elo: {label} (tap New Game)"
                     elif pressed_button is btn_new_game:
                         board = chess.Board()
                         move_tokens.clear()
-                        status_message = "New Game"
+                        active_label = apply_elo_setting(engine, ELO_OPTIONS[elo_index])
+                        status_message = f"New Game (Stockfish Elo: {active_label})"    
                     elif pressed_button is btn_quit:
                         close_engine(engine)
                         pygame.quit()
@@ -272,6 +326,16 @@ def main():
         pygame.draw.rect(canvas, (90, 150, 240), response_band, width=3, border_radius=10)
         canvas.blit(status_font.render(status_message, True, (220, 230, 245)), (response_band.x + 16, response_band.y + 16))
 
+        for btn in elo_buttons:
+            btn.draw(canvas, btn_font, active=(btn is pressed_button))
+
+        pygame.draw.rect(canvas, (36, 42, 54), elo_readout_rect, border_radius=10)
+        pygame.draw.rect(canvas, (110, 122, 145), elo_readout_rect, width=2, border_radius=10)
+        elo_val = ELO_OPTIONS[elo_index]
+        elo_text = "Elo: MAX" if elo_val is None else f"Elo: {elo_val}"
+        elo_surf = btn_font.render(elo_text, True, (235, 242, 255))
+        canvas.blit(elo_surf, elo_surf.get_rect(center=elo_readout_rect.center))
+        
         # Draw New Game, Quit, and Resign buttons
         for btn in bottom_buttons:
             btn.draw(canvas, btn_font, active=(btn is pressed_button))
